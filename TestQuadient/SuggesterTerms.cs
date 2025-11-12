@@ -29,12 +29,7 @@ namespace TestQuadient
             int lenTerm = term.Length;
             int lenChoice = choice.Length;
 
-            // On cherche où le 'term' peut être inséré (avec différences) dans 'choice'.
-            // Ex: "gros" dans "graisse"
-            // graisse
-            // gros. . .  -> 2 différences (r/a, s/i, s/s, e/s) -> Non, c'est sur la longueur du terme recherché.
-            // "gros" vs "grai" -> 'r' vs 'a', 'o' vs 'i', 's' vs 's'
-
+            
             // Pour "gros" vs "graisse" (4 vs 7), la similarité doit être sur une sous-chaîne de "graisse" de longueur 4.
             // Sous-chaînes de "graisse": "grai", "rais", "aiss", "isse"
 
