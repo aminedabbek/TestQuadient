@@ -1,98 +1,85 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace TestQuadient
 {
+    // Classe principale qui implémente le score et la suggestion.
     public class SuggesterTerms : IAmTheTest, IScore
     {
         // ce record est nécessaire pour mettre l'ordre dans le résultat
         private record ScoredChoice(string Term, int Score, int Length);
+
+        // Constante pour signaler que le mot est trop court (score invalide).
+        private const int InvalidLengthScore = int.MaxValue;
+
         public int GetDifferenceScore(string term, string choice)
         {
-            // Selon l'exemple ('go', 'ros', 'gro' sont rejetés si on cherche 'gros'),
-            // on ne doit considérer que les choix ayant une longueur suffisante.
-            // L'interprétation la plus simple qui satisfait l'exemple est : 
-            // la longueur du terme recherché DOIT être <= à la longueur du terme candidat 
-            // ET on doit pouvoir trouver le terme recherché dans le candidat (avec différences).
+            // Rejet si la longueur n'est pas suffisante.
+            if (choice.Length < term.Length)
+                return InvalidLengthScore;
 
-            if (term.Length > choice.Length)
-            {
-                // Ros (3) vs Gros (4) -> Ros rejeté.
-                // Gro (3) vs Gros (4) -> Gro rejeté.
-                return int.MaxValue; // Score spécial pour "pas assez de lettres"
-            }
-
-            int minDifferences = int.MaxValue;
+            int minDiff = InvalidLengthScore;
             int lenTerm = term.Length;
             int lenChoice = choice.Length;
 
-            
-            // Pour "gros" vs "graisse" (4 vs 7), la similarité doit être sur une sous-chaîne de "graisse" de longueur 4.
-            // Sous-chaînes de "graisse": "grai", "rais", "aiss", "isse"
-
-            // La règle dit: "La similarité est déterminée par le nombre de lettre à remplacer 
-            // (on ne cherchera pas en insérant des lettres) pour retrouver le terme".
-            // Ceci implique qu'on compare le 'term' (court) avec des sous-chaînes de 'choice' (long) de même longueur.
 
             for (int i = 0; i <= lenChoice - lenTerm; i++)
             {
-                int currentDifferences = 0;
-                string subChoice = choice.Substring(i, lenTerm);
+                int diff = 0;
 
+                // Calcul des différences (Distance de Hamming)
                 for (int j = 0; j < lenTerm; j++)
                 {
-                    if (term[j] != subChoice[j])
-                    {
-                        currentDifferences++;
-                    }
+                    if (term[j] != choice[i + j])
+                        diff++;
                 }
 
-                if (currentDifferences < minDifferences)
-                {
-                    minDifferences = currentDifferences;
-                }
+                // Mise à jour du score min
+                if (diff < minDiff)
+                    minDiff = diff;
+
+                // On peut arreter si on trouve un match parfait.
+                if (minDiff == 0)
+                    return 0;
             }
 
-            // Si term.Length == choice.Length, la boucle n'a qu'une itération, i=0, ce qui est correct.
-            return minDifferences;
+            return minDiff;
         }
 
         public IEnumerable<string> GetSuggestions(string term, IEnumerable<string> choices, int numberOfSuggestions)
         {
-            // Étape 1 : Calculer le score pour chaque choix
-            var scoredChoices = new List<ScoredChoice>();
-            int targetLength = term.Length;
-
-            foreach (var choice in choices)
+            // Validation
+            if (string.IsNullOrEmpty(term))
             {
-                // Normalisation (si elle n'est pas déjà faite). 
-                // L'énoncé dit qu'ils sont en minuscule/alphanumérique.
-                string lowerChoice = choice.ToLowerInvariant();
-
-                int score = GetDifferenceScore(term, lowerChoice);
-
-                // Score de int.MaxValue signifie "pas assez de lettres/taille incorrecte" (ex: go, ros, gro)
-                // on ne suggère que s'il y a "similarité"
-                if (score != int.MaxValue)
-                {
-                    scoredChoices.Add(new ScoredChoice(lowerChoice, score, lowerChoice.Length));
-                }
-                
-                
+                return Enumerable.Empty<string>();
             }
 
-            // Étape 2 : Trier les suggestions
-            var sortedSuggestions = scoredChoices
-                .OrderBy(c => c.Score) // 1. Score de différence (le plus petit d'abord)
-                .ThenBy(c => Math.Abs(c.Length - targetLength)) // 2. Différence de longueur la plus petite
-                .ThenBy(c => c.Term) // 3. Ordre alphabétique
-                .Select(c => c.Term)
-                .Take(numberOfSuggestions); // Étape 3 : Prendre les N premières
+            string normalizedTerm = term.ToLowerInvariant();
+            int targetLength = normalizedTerm.Length;
 
-            return sortedSuggestions;
+            // Étape 1: Calcul des scores et filtrage des candidats non valide.
+            var scoredChoices = choices
+                .Select(c =>
+                {
+                    string normalizedChoice = c.ToLowerInvariant();
+                    int score = GetDifferenceScore(normalizedTerm, normalizedChoice);
+                    return new ScoredChoice(normalizedChoice, score, normalizedChoice.Length);
+                })
+                .Where(c => c.Score != InvalidLengthScore)
+                .ToList();
+
+            // Étape 2: Tri en trois niveau.
+            var sorted = scoredChoices
+                .OrderBy(c => c.Score)                          // 1. Score le plus bas
+                .ThenBy(c => Math.Abs(c.Length - targetLength)) // 2. Proximite de longueur
+                .ThenBy(c => c.Term)                            // 3. Ordre alphabetique
+
+                // Étape 3: Projection et limite des résultats.
+                .Select(c => c.Term)
+                .Take(numberOfSuggestions);
+
+            return sorted;
         }
     }
 }
